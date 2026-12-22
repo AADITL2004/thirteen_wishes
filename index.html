@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Wish burning</title>
+<meta name="description" content="A pixel art ritual for the turn of the year. Write thirteen wishes, burn one unread each night, and keep the last.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17131d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Wishes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+@font-face{font-family:"Pixelify Sans";font-weight:400;src:url(pixelify-sans-latin-400-normal.woff2);font-display:swap}
+@font-face{font-family:"Pixelify Sans";font-weight:600;src:url(pixelify-sans-latin-600-normal.woff2);font-display:swap}
+@font-face{font-family:"Jacquard 12";src:url(jacquard-12-latin-400-normal.woff2);font-display:swap}
+:root{color-scheme:dark;--safe:env(safe-area-inset-top,0px);--paper:#e2b87e;--ink:#2c140d;--gold:#ffcf7a;--wax:#a81e24}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#17131d;overflow:hidden;overscroll-behavior:none}
+body{color:var(--gold);font:18px/1.35 "Pixelify Sans",ui-monospace,monospace;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #fff0c8;outline-offset:3px}
+#app{position:fixed;inset:0 0 auto;height:100lvh;overflow:hidden}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* The room. --s is how many screen pixels one art pixel covers; everything inside is placed in art pixels. */
+#world{position:absolute;width:calc(776*var(--s));height:calc(660*var(--s))}
+#world>*{position:absolute}
+#world img.room,#light{inset:0;width:100%;height:100%;display:block}
+#light{mix-blend-mode:screen;pointer-events:none}
+#props,#fx{left:calc(228*var(--s));top:calc(90*var(--s));width:calc(320*var(--s));height:calc(420*var(--s));image-rendering:pixelated;pointer-events:none}
+#lids{left:calc(455*var(--s));top:calc(341.5*var(--s));width:calc(16*var(--s));height:calc(10*var(--s));pointer-events:none}
+.spot{left:calc((260 + var(--x))*var(--s));top:calc((200 + var(--y))*var(--s));width:max(48px,calc(var(--w)*var(--s)));height:max(48px,calc(var(--h)*var(--s)));transform:translate(-50%,-50%)}
+#chit{touch-action:none;cursor:grab}#chit:active{cursor:grabbing}
+[hidden]{display:none!important}
+
+/* The writing on the wall */
+#hud{left:calc(388*var(--s));bottom:calc(452*var(--s));width:min(92vw,440px);transform:translateX(-50%);text-align:center;transition:opacity .4s;text-shadow:0 2px 0 #0b0810,0 0 14px #0b0810}
+#app.writing #hud{opacity:0}
+h1{margin:0 0 6px;font:400 40px/1 "Jacquard 12","Pixelify Sans",serif}
+#marks{display:flex;justify-content:center;gap:2px;margin:0 0 6px;height:22px}
+#marks i{width:22px;height:22px;background:url(marks.png) 0 0/66px 22px;image-rendering:pixelated}
+#marks i.lit{background-position:-22px 0}#marks i.burnt{background-position:-44px 0}
+#marks i.new{animation:pop .7s steps(7)}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(2.4);filter:brightness(2)}100%{transform:scale(1)}}
+#say{margin:0;height:2.7em;text-wrap:balance}   /* always two lines tall, so the title never moves */
+@media(max-width:375px){#say{font-size:16px;height:3.04em}}
+
+/* Parchment */
+#scroll{position:fixed;left:50%;top:calc(var(--safe) + clamp(14px,9svh,90px));width:min(336px,90vw);margin-left:calc(min(336px,90vw)/-2);z-index:3;color:var(--ink);filter:drop-shadow(0 10px 18px #000a)}
+.roll{position:relative;z-index:2;height:27px;margin:0 -4%;background:url(roll.png) 0 0/100% 100%;image-rendering:pixelated}
+#sheet{height:0;overflow:hidden;margin:-8px 0;background:url(parchment.png) 0 0/100% 252px;image-rendering:pixelated}
+#inner{position:relative;height:252px;padding:20px 26px 16px;display:flex;flex-direction:column;gap:8px}
+#ask{margin:0;font:400 28px/1 "Jacquard 12",serif}
+#field{position:relative;flex:1;min-height:0;overflow:hidden}
+#wish,#mirror{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;font:400 var(--fs,20px)/1.3 "Pixelify Sans",monospace;letter-spacing:0;white-space:pre-wrap;overflow-wrap:break-word;overflow:hidden}
+#wish{background:none;color:var(--ink);resize:none;outline:0;caret-color:var(--wax);user-select:text;-webkit-user-select:text;touch-action:manipulation}
+#wish::placeholder{color:#6d4527;opacity:1}
+#mirror{pointer-events:none;color:transparent;height:auto;overflow:visible}
+#mirror b{font-weight:400;display:inline}
+#scroll.sealing #wish{opacity:0}
+#scroll.sealing #mirror b{color:var(--ink);animation:gild .5s steps(5) both;animation-delay:var(--d)}
+@keyframes gild{0%{color:var(--ink)}45%{color:#fffbe0;text-shadow:0 0 6px #ff9a2e,0 0 14px #ffcf7a}100%{color:#a85a10;text-shadow:0 0 5px #ffcf7a}}
+#acts{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#acts button{min-height:44px;padding:0 14px;white-space:nowrap}
+#seal{background:var(--wax);color:#ffe9c9;font-weight:600;box-shadow:inset 0 -4px #6d1016,inset 0 3px #d8504a,0 0 0 3px #4d0b10}
+#seal:active{translate:0 2px}#seal:disabled{opacity:.4;cursor:default}
+#back{color:#5b3218;text-decoration:underline;text-underline-offset:4px;padding-left:0!important}
+#stamp{position:absolute;z-index:4;left:50%;top:50%;width:54px;height:54px;margin:-27px;opacity:0;background:radial-gradient(circle at 38% 32%,#f08a78 0 9%,#cc3632 10% 44%,#8f161c 45% 62%,#5c0c12 63%);clip-path:polygon(30% 0,70% 0,70% 10%,90% 10%,90% 30%,100% 30%,100% 70%,90% 70%,90% 90%,70% 90%,70% 100%,30% 100%,30% 90%,10% 90%,10% 70%,0 70%,0 30%,10% 30%,10% 10%,30% 10%)}
+#quill{position:absolute;left:0;top:0;z-index:4;width:calc(13.25*var(--s));height:auto;image-rendering:pixelated;transform-origin:10% 100%;pointer-events:none}
+
+/* Small menu */
+#more{position:fixed;right:6px;top:calc(6px + var(--safe));z-index:2;min-width:48px;min-height:44px;padding:0 10px;font-size:16px;text-shadow:0 2px 0 #0b0810}
+#sound{position:fixed;left:6px;top:calc(6px + var(--safe));z-index:2;width:48px;height:44px;display:grid;place-items:center;filter:drop-shadow(0 2px 0 #0b0810)}
+#sound .cross,#sound.off .waves{display:none}#sound.off .cross{display:inline}#sound.off{opacity:.7}
+#menu{width:min(330px,90vw);border:0;padding:18px;background:#241a26;color:#f3dcb4;box-shadow:0 0 0 3px #0b0810,0 0 0 6px #7a4522,0 20px 50px #000}
+#menu::backdrop{background:#08060ccc}
+#menu h2{margin:0 0 4px;font:400 28px/1 "Jacquard 12",serif;color:var(--gold)}
+#menu p{margin:0 0 12px;font-size:16px}
+#menu button:disabled{opacity:.45}
+#menu button{display:block;width:100%;min-height:46px;margin-top:8px;padding:6px 12px;background:#3b2832;text-align:left;box-shadow:inset 0 -3px #1c1219}
+</style></head><body>
+<div id="app">
+  <div id="world">
+    <img class="room" src="room.webp" alt="A candlelit witch's study: shelves of potions, a black cat, and a desk with a bonfire, a quill and a cauldron">
+    <canvas id="lids" width="64" height="40"></canvas>
+    <canvas id="props" width="320" height="420"></canvas>
+    <canvas id="light" width="388" height="330"></canvas>
+    <canvas id="fx" width="320" height="420"></canvas>
+    <header id="hud">
+      <h1>Thirteen wishes</h1>
+      <div id="marks" role="img"></div>
+      <p id="say" aria-live="polite"></p>
+    </header>
+    <button class="spot" id="takeQuill" style="--x:172;--y:160;--w:22;--h:44" aria-label="Take the quill and write a wish"></button>
+    <button class="spot" id="pot" style="--x:73;--y:168;--w:32;--h:30" aria-label="Cauldron"></button>
+    <button class="spot" id="chit" style="--x:133;--y:66;--w:40;--h:34" aria-label="Folded wish. Drag it into the fire, or press Enter to burn it" hidden></button>
+  </div>
+  <form id="scroll" hidden>
+    <div class="roll"></div>
+    <div id="sheet"><div id="inner">
+      <p id="ask"></p>
+      <div id="field"><div id="mirror" aria-hidden="true"></div>
+      <textarea id="wish" maxlength="140" aria-labelledby="ask" placeholder="Tap here and write" enterkeyhint="done" autocomplete="off"></textarea></div>
+      <div id="acts"><button type="button" id="back">Put it back</button><button id="seal">Seal the wish</button></div>
+    </div></div>
+    <div class="roll"></div>
+    <div id="stamp"></div>
+  </form>
+  <img id="quill" src="quill.png" alt="">
+  <button id="sound" aria-label="Sound"><svg viewBox="0 0 13 11" width="26" height="22" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M0 3h3v5H0zM3 2h1v7H3zM4 1h1v9H4zM5 0h1v11H5z"/><path class="waves" d="M8 3h1v5H8zM10 1h1v1h1v7h-1v1h-1V9h1V2h-1z"/><path class="cross" d="M8 3h1v1H8zM9 4h1v1H9zM10 5h1v1h-1zM11 6h1v1h-1zM12 7h1v1h-1zM12 3h1v1h-1zM11 4h1v1h-1zM9 6h1v1H9zM8 7h1v1H8z"/></svg></button>
+  <button id="more" aria-haspopup="dialog">Menu</button>
+</div>
+<dialog id="menu" aria-labelledby="mt">
+  <h2 id="mt">The ritual</h2>
+  <p>Write thirteen wishes. Each night, burn one unread. After twelve nights, the one left over is yours to make happen.</p>
+  <button id="tune">Music: on</button>
+  <button id="reset">Start over</button>
+  <button id="shut">Close</button>
+</dialog>
+
+<script src="sound.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id), N=13, NIGHTS=N-1;
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const app=$('app'), world=$('world'), scroll=$('scroll'), sheet=$('sheet'), wish=$('wish'), mirror=$('mirror'), quill=$('quill');
+const rnd=(a,b)=>a+Math.random()*(b-a), clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), mix=(a,b,t)=>a+(b-a)*t;
+const out=t=>1-(1-t)**3, inOut=t=>t<.5?4*t*t*t:1-((-2*t+2)**3)/2;
+const WORDS=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen'];
+
+/* ---------- what is remembered ---------- */
+const KEY='wish-burning-v1', fresh=()=>({v:1,at:0,wishes:[],burned:0,lastNight:'',kept:false});
+const valid=s=>s&&s.v===1&&Array.isArray(s.wishes)&&s.wishes.length<=N&&s.wishes.every(w=>typeof w==='string')&&Number.isInteger(s.burned);
+let st=fresh(), draft='';
+try{const s=JSON.parse(localStorage.getItem(KEY));if(valid(s))st=s}catch{}
+function save(){st.at=Date.now();try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}}
+// A night runs until 5 am, so a wish burned at 1 am still counts for the evening before.
+const tonight=()=>{const d=new Date(Date.now()-5*36e5);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const phase=()=>st.burned===0&&st.wishes.length<N?'write':st.burned<NIGHTS?'burn':'last';
+/* ---------- pictures ---------- */
+const pics={}; const load=n=>new Promise(r=>{const i=pics[n]=new Image();i.onload=i.onerror=r;i.src=n+'.png'});
+const ready=Promise.all(['flame','stones','cauldron','drawer','chit','magic','lids'].map(load));
+const ctx=id=>$(id).getContext('2d'), fx=ctx('fx'), props=ctx('props'), light=ctx('light'), lids=ctx('lids');
+for(const c of[fx,props]){c.imageSmoothingEnabled=false;c.translate(32,110)}   // 0,0 is the corner of the original drawing
+light.scale(.5,.5);light.translate(260,200);
+
+/* ---------- layout: fills any screen ---------- */
+let S=1, WX=0, WY=0, lastW=0, lastH=0;
+function layout(){
+  const w=innerWidth, h=innerHeight;
+  if(document.activeElement===wish&&w===lastW&&h<lastH)return;                 // a keyboard, not a new screen
+  lastW=w;lastH=h; const full=Math.max(h,app.clientHeight);
+  S=Math.max(Math.min(w/256,h/400),w/776,full/660);
+  WX=w/2-388*S; 
+  const room=(w>600?122:166)+parseFloat(getComputedStyle($('more')).top);                                                   // space for the title, kept clear of the Menu button
+  WY=clamp(Math.max(h/2-328*S,room-206*S),full-660*S,0);
+  app.style.setProperty('--s',S+'px'); world.style.left=WX+'px'; world.style.top=WY+'px';
+  if(!busy)quillHome(0);
+}
+const toScreen=(x,y)=>[WX+(260+x)*S,WY+(200+y)*S], toArt=(X,Y)=>[(X-WX)/S-260,(Y-WY)/S-200];
+
+/* ---------- time ---------- */
+const tweens=new Set();
+const tween=(ms,f)=>new Promise(r=>{if(calm)ms=Math.min(ms,250);tweens.add({t:0,ms,f,r});f(0)});
+const wait=ms=>new Promise(r=>setTimeout(r,calm?Math.min(ms,300):ms));
+
+/* ---------- the scene ---------- */
+const FIRE={x:104,y:123,w:59,h:54}, POT={x:57,y:155}, MOUTH=[73,160];
+const CANDLES=[[110.5,54],[84,124],[57.5,158],[186,160],[223,95]], BLINK=[0,1,2,2,1,0];
+let bits=[], rings=[], blinkAt=2500, drawer=0, purple=0, magic=0, flare=1, bright=1, white=0, lean=0, hop=0, brew=0, brewGlow=0;
+let orbit=null, held=null, burning=null, hint='', busy=true;
+const GOLD=['#fff0c0','#ffd25a','#e8862a'], EMBER=['#ffd25a','#ff9a2e','#c8481a'], VIOLET=['#fff0ff','#c79bff','#7a45e8'], GREEN=['#e6ffe0','#74e8a0','#2c9a72'], ASH=['#8a7c80','#5e5258','#3a3238'];
+const bit=(x,y,vx,vy,life,c,o)=>{if(!calm&&bits.length<520)bits.push({x,y,vx,vy,life,t:0,c,g:0,z:1,...o})};
+const burst=(x,y,n,c,sp=40,o)=>{for(let i=0;i<n;i++){const a=rnd(0,6.283),v=rnd(.3,1)*sp;bit(x,y,Math.cos(a)*v,Math.sin(a)*v,rnd(.4,1.1),c,o)}};
+const ring=(x,y,r,c,ms=700)=>{if(!calm)rings.push({x,y,r,c,ms,t:0})};
+function glow(x,y,r,c,a){if(a<=0)return;const g=light.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${c},${a})`);g.addColorStop(.45,`rgba(${c},${a*.35})`);g.addColorStop(1,`rgba(${c},0)`);light.fillStyle=g;light.fillRect(x-r,y-r,r*2,r*2)}
+function ambient(now){
+  if(Math.random()<.4)bit(rnd(118,150),rnd(126,140),rnd(-3,3),rnd(-26,-14),rnd(1.2,2.6),purple>.5?VIOLET:EMBER,{sway:2});
+  if(purple>.2){
+    for(let i=0;i<3;i++)if(Math.random()<purple*.8){const a=now/260+i*2.09;bit(133+Math.cos(a)*13,146,Math.cos(a+1.4)*9,rnd(-46,-30),rnd(1.6,2.8),VIOLET,{swirl:a,star:Math.random()<.14})}
+  }
+  if(hint==='quill'&&Math.random()<.35)bit(rnd(164,181),rnd(142,172),0,rnd(-9,-3),rnd(.7,1.4),GOLD,{star:Math.random()<.3});
+  if(brew>0&&Math.random()<.10+brew*.25)bit(rnd(63,83),161,rnd(-2,2),rnd(-13,-5),rnd(.7,1.7),GREEN,{z:Math.random()<.3?2:1});
+  if(hint==='pot'&&Math.random()<.5)bit(rnd(60,86),rnd(150,160),0,rnd(-22,-10),rnd(.9,1.8),Math.random()<.5?GREEN:GOLD,{star:Math.random()<.25});
+}
+function drawProps(){
+  props.clearRect(-32,-110,320,420);
+  if(drawer>0){                                                     // the drawer slides toward you
+    const k=Math.round(drawer*9), g=Math.round(drawer*2), x=56,y=189,w=30,h=13;
+    props.fillStyle='#07050a';props.fillRect(x,y,w,h);
+    for(let i=0;i<k;i++){const q=Math.round(g*i/Math.max(1,k));props.fillStyle=i%3?'#1c0f0f':'#24140f';props.fillRect(x+1-q,y+1+i,w-2+q*2,1);props.fillStyle='#4a2415';props.fillRect(x-q,y+1+i,2,1);props.fillRect(x+w-2+q,y+1+i,2,1)}
+    props.fillStyle='#5e2f1a';props.fillRect(x-g-1,y+k,w+g*2+2,1);
+    props.drawImage(pics.drawer,x-g,y+k+1,w+g*2,h+g);
+  }
+  props.drawImage(pics.cauldron,POT.x,POT.y-Math.round(hop));
+}
+function drawBrew(now){
+  if(brew<=0&&brewGlow<=0)return;
+  const y=POT.y-Math.round(hop), lv=Math.round((1-brew)*2);
+  for(let j=lv;j<5;j++)for(let i=0;i<32;i++){
+    const e=((i-15.5)/12.4)**2+((j+3.4-5.6)/2.2)**2; if(e>1)continue;
+    const n=Math.sin(i*.7+now/300)+Math.sin(i*.31-now/420+j*2);
+    fx.fillStyle=n>1.1?'#c9ffc8':n>.1?'#58d494':'#1f7d62'; fx.fillRect(POT.x+i,y+j+3,1,1);
+  }
+  const t=Math.floor(now/160)%9; if(t<4){fx.fillStyle='#d8ffd2';const x=POT.x+8+(Math.floor(now/1440)*7)%16;fx.fillRect(x,y+4-(t>2?1:0),t>2?1:2,t>2?1:2)}
+}
+function drawFire(now){
+  const f=Math.floor(now/100)%7, base=FIRE.y+44, h=Math.max(2,Math.round(44*flare*(1+lean*.35)));
+  fx.drawImage(pics.stones,FIRE.x,FIRE.y);
+  const paint=row=>{fx.drawImage(pics.flame,f*59,row*54,59,44,FIRE.x,base-h,59,h);fx.drawImage(pics.flame,f*59,row*54+44,59,9,FIRE.x,base,59,9)};   // tongues stretch, roots stay put
+  if(purple<1)paint(0);
+  if(purple>0){fx.save();fx.beginPath();const cut=h*purple;for(let i=0;i<59;i++){const e=cut+(purple<1?((i*7)%5)*2-4:0);if(e>0)fx.rect(FIRE.x+i,base-e,1,e+9)}fx.clip();if(purple<1)fx.clearRect(FIRE.x,base-h,59,h+9),fx.drawImage(pics.stones,FIRE.x,FIRE.y);paint(1);fx.restore()}
+  if(white>0){fx.globalAlpha=white;fx.fillStyle='#fff6ff';for(let y=0;y<h;y++){const w=Math.round(20*Math.sin(Math.PI*clamp(y/h*.85+.12)));fx.fillRect(133-w,base-h+y,w*2,1)}fx.globalAlpha=1}
+}
+function drawMagic(now){                                            // your purple magic, only while the fire is purple
+  if(magic<=0)return; const H=65, show=Math.round(H*clamp(magic*1.15));
+  for(let y=H-show;y<H;y++){fx.globalAlpha=clamp((y-(H-show))/10)*clamp(magic*2)*(.8+.2*Math.sin(now/240-y*.25));fx.drawImage(pics.magic,0,y,72,1,96+Math.round(Math.sin(now/480+y*.13)*1.2),66+y,72,1)}
+  fx.globalAlpha=1;
+}
+const chitAt=(x,y,w,b=1)=>{const h=Math.round(w*20/26);w=Math.round(w);if(b<1)fx.globalAlpha=b;fx.drawImage(pics.chit,Math.round(x-w/2),Math.round(y-h/2),w,h);fx.globalAlpha=1};
+function drawOrbit(front){
+  if(!orbit)return; const {n,phi,rx,ry,cx,cy,pick,solo}=orbit;
+  for(let i=0;i<n;i++){
+    if(solo&&i===pick)continue; const a=phi+i*6.2832/n, s=Math.sin(a); if((s>0)!==front)continue;
+    const x=cx+Math.cos(a)*rx, y=cy+s*ry; if(s>.93&&!solo){fx.fillStyle='#ffe9a8';fx.fillRect(Math.round(x)-9,Math.round(y)-7,18,14)}
+    chitAt(x,y,(10+s*4)*orbit.size,s<0?.75:1);
+  }
+}
+const noise=Array.from({length:520},()=>Math.random()), burnC=document.createElement('canvas'); burnC.width=26;burnC.height=20;const bc=burnC.getContext('2d',{willReadFrequently:true});
+function drawBurning(){
+  const {x,y,t}=burning; bc.clearRect(0,0,26,20);bc.drawImage(pics.chit,0,0);const im=bc.getImageData(0,0,26,20),d=im.data;
+  for(let j=0;j<20;j++)for(let i=0;i<26;i++){
+    const k=(j*26+i)*4, n=(noise[j*26+i]+noise[(j>>1)*26+(i>>1)]*2)/3, th=(1-j/19)*.55+n*.3+Math.abs(i-13)/13*.12, a=t*1.12-th;
+    if(a>0){d[k+3]=0;if(a<.05&&Math.random()<.22)bit(x-13+i,y-10+j,rnd(-9,9),rnd(-34,-12),rnd(.6,1.6),Math.random()<.4?ASH:EMBER)}
+    else if(a>-.06){d[k]=255;d[k+1]=d[k+3]?210:0;d[k+2]=110}else if(a>-.12){d[k]=240;d[k+1]=110;d[k+2]=30}else if(a>-.26){d[k]*=.35;d[k+1]*=.25;d[k+2]*=.25}
+  }
+  bc.putImageData(im,0,0);fx.drawImage(burnC,Math.round(x-13),Math.round(y-10));
+}
+function draw(now){
+  const j=calm?1:[.92,1,.95,1.05,.9,1.02,.97][Math.floor(now/100)%7]*bright, o=1-purple;
+  light.clearRect(-260,-200,776,660);
+  glow(133,157,105,'255,110,35',.36*j*o);glow(133,150,270,'190,70,30',.12*j*o);
+  glow(133,150,125,'150,60,255',.42*j*purple);glow(133,130,300,'100,45,215',.30*j*purple);
+  if(purple>.1){glow(198,146,7,'200,120,255',.5*purple);glow(206,146,7,'200,120,255',.4*purple)}
+  CANDLES.forEach(([x,y],i)=>glow(x,y,24,'255,150,50',calm?.2:.20+.09*Math.sin(now/170+i*2.1)+.05*Math.sin(now/61+i*5)));
+  glow(73,157,34,'70,225,140',brew*.20+brewGlow*.5+(hint==='pot'?.14+.10*Math.sin(now/300):0));
+  if(hint==='quill')glow(173,158,30,'255,200,90',.24+.12*Math.sin(now/330));
+  if(drawer>.2)glow(71,196,26,'255,190,90',.4*drawer);
+  sfx.fire(flare*(1+lean*.6)*(burning?1.35:1),purple);
+  drawProps();
+  fx.clearRect(-32,-110,320,420);
+  drawBrew(now);drawFire(now);drawMagic(now);
+  if(burning)drawBurning();
+  drawOrbit(false);drawOrbit(true);
+  for(const r of rings){const k=out(r.t/r.ms),a=r.r*k;fx.fillStyle=r.c[Math.min(2,Math.floor(r.t/r.ms*3))];const n=Math.ceil(a*3)+6;for(let i=0;i<n;i++){if(r.t/r.ms>.55&&i%2)continue;const q=i/n*6.283;fx.fillRect(Math.round(r.x+Math.cos(q)*a),Math.round(r.y+Math.sin(q)*a*.38),2,1)}}
+  for(const b of bits){
+    const k=b.t/b.life, x=Math.round(b.x+(b.sway?Math.sin(b.t*2+b.vx)*b.sway:0)), y=Math.round(b.y);
+    fx.fillStyle=b.c[Math.min(2,Math.floor(k*3))];fx.globalAlpha=k>.85?.5:1;const z=k>.6?1:b.z;fx.fillRect(x,y,z,z);
+    if(b.star&&k>.2&&k<.65){fx.fillRect(x-1,y,3,1);fx.fillRect(x,y-1,1,3)}
+  }
+  fx.globalAlpha=1;
+  if(held){
+    if(!held.drag&&!held.gone){const p=Math.floor(now/140)%6;for(let i=0;i<3;i++){fx.fillStyle=(p-i+6)%6<2?'#ffe9a8':'#8a5a2c';const y=88+i*8;for(let q=0;q<4;q++){fx.fillRect(129+q,y+q,1,2);fx.fillRect(136-q,y+q,1,2)}}}
+    chitAt(held.x,held.y+(held.drag||held.gone||calm?0:Math.sin(now/420)*2),held.w);
+  }
+  if(!calm){lids.clearRect(0,0,64,40);const step=Math.floor((now-blinkAt)/50);if(step>=BLINK.length)blinkAt=now+rnd(3500,8000);else if(step>=0)lids.drawImage(pics.lids,0,BLINK[step]*40,64,40,0,0,64,40)}
+}
+let last=0, drawn=0;
+function tick(now){
+  const ms=Math.min(100,now-last);last=now;
+  for(const t of tweens){t.t+=ms;const k=clamp(t.t/t.ms);t.f(k);if(k>=1){tweens.delete(t);t.r()}}
+  if(now-drawn>=(orbit||held?.drag||burning?30:48)){
+    const dt=Math.min(.1,(now-drawn)/1000);drawn=now;if(!calm)ambient(now);
+    bits=bits.filter(b=>(b.t+=dt)<b.life);
+    for(const b of bits){if(b.swirl!==undefined){b.swirl+=dt*5;b.x+=Math.cos(b.swirl+1.57)*62*dt*(1-b.t/b.life*.4)}else b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=b.g*dt}
+    rings=rings.filter(r=>(r.t+=dt*1000)<r.ms);draw(now);
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ---------- words on the wall ---------- */
+const say=t=>{$('say').textContent=t};
+function marks(fresh=-1){
+  const wrote=st.wishes.length+st.burned, m=$('marks');
+  m.replaceChildren(...Array.from({length:N},(_,i)=>{const e=document.createElement('i');e.className=(i<st.burned?'burnt':i<wrote?'lit':'')+(i===fresh?' new':'');return e}));
+  m.setAttribute('aria-label',st.burned?`${st.burned} of ${NIGHTS} wishes burned`:`${wrote} of ${N} wishes written`);
+}
+function idle(){                                                     // what the room is waiting for
+  busy=false;const p=phase(), n=st.wishes.length;
+  brew=p==='write'?n/N:Math.max(.35,1-st.burned/NIGHTS*.6);
+  $('takeQuill').hidden=p!=='write';$('chit').hidden=true;
+  hint=p==='write'?'quill':p==='burn'?(st.lastNight===tonight()?'':'pot'):(st.kept?'':'pot');
+  if(p==='write')say(n?`${WORDS[N-n][0].toUpperCase()+WORDS[N-n].slice(1)} more to write. Tap the quill.`:'Tap the quill to write your first wish.');
+  else if(p==='burn')say(hint?(st.burned?'A new night. Tap the cauldron to draw a wish.':'The brew is ready. Tap the cauldron to draw your first wish.'):`${left()} Come back tomorrow night.`);
+  else say(st.kept?'Twelve wishes are with the universe. Tap the cauldron to read yours.':'One wish is left, and it is yours. Tap the cauldron.');
+}
+const left=()=>{const n=NIGHTS-st.burned;return n===1?'One night to go.':`${WORDS[n][0].toUpperCase()+WORDS[n].slice(1)} nights to go.`};
+
+/* ---------- quill ---------- */
+function quillTo(x,y,k,rot,ms){quill.style.transition=ms&&!calm?`transform ${ms}ms cubic-bezier(.45,0,.3,1)`:'none';quill.style.transform=`translate(${x}px,${y}px) translate(-10%,-100%) rotate(${rot}deg) scale(${k})`}
+function quillHome(ms){const [x,y]=toScreen(167.2,172.3);quillTo(x,y,1,0,ms)}
+function quillWrite(ms){
+  mirror.textContent=wish.value.slice(0,wish.selectionEnd)||'';const e=document.createElement('span');e.textContent='\u200b';mirror.append(e);
+  mirror.style.transform=`translateY(${-wish.scrollTop}px)`;const r=e.getBoundingClientRect(), a=app.getBoundingClientRect();
+  quillTo(r.left-a.left+3,r.bottom-a.top-3,1.5*Math.max(1,1.5/S),wish.value.length%2?-5:4,ms);
+}
+
+/* ---------- parchment ---------- */
+const HEIGHT=252; let quick=false;
+const base=()=>{const r=scroll.getBoundingClientRect(),a=app.getBoundingClientRect();return[r.left-a.left+r.width/2,r.top-a.top+r.height/2]};
+async function fly(from,to,ms,high,spin){                             // move the rolled parchment between two places
+  scroll.style.transform='none';const [cx,cy]=base(),[ax,ay,ak]=from,[bx,by,bk]=to;
+  await tween(ms,t=>{const e=inOut(t);scroll.style.transform=`translate(${mix(ax,bx,e)-cx}px,${mix(ay,by,e)-cy-Math.sin(e*Math.PI)*high}px) rotate(${Math.sin(e*Math.PI)*spin}deg) scale(${mix(ak,bk,e)})`});
+}
+const unroll=(ms,open)=>tween(ms,t=>{const e=open?out(t):1-inOut(t);sheet.style.height=Math.round(HEIGHT*e/6)*6+'px'});
+// Long wishes get smaller writing, so the whole wish stays on the parchment.
+const fit=()=>{for(const px of[20,18,16]){$('field').style.setProperty('--fs',px+'px');if(wish.scrollHeight<=wish.clientHeight+1)break}};
+function showScroll(reading){
+  scroll.className='';scroll.hidden=false;scroll.style.opacity=1;sheet.style.height=0;$('stamp').style.opacity=0;mirror.textContent='';mirror.style.transform='';
+  $('ask').textContent=reading?'This one is yours':`Wish ${st.wishes.length+1} of ${N}`;
+  wish.readOnly=reading;wish.value=reading?st.wishes[0]||'':draft;$('back').hidden=reading;$('seal').textContent=reading?'I will make it happen':'Seal the wish';$('seal').disabled=!reading&&!draft.trim();fit();
+}
+async function openParchment(){
+  if(busy||phase()!=='write')return; busy=true;hint='';app.classList.add('writing');
+  const sp=quick?.6:1;
+  sfx.drawer();await tween(520*sp,t=>drawer=out(t));sfx.flutter();burst(71,197,10,GOLD,18);
+  showScroll(false);const [dx,dy]=toScreen(71,196),k=24*S/scroll.offsetWidth,home=base();
+  scroll.style.opacity=1;const [hx,hy]=home;
+  const f=fly([dx,dy,k],[hx,hy,1],1150*sp,30,-14);
+  await wait(420*sp);quillTo(innerWidth/2+70,hy+90,1.5*Math.max(1,1.5/S),12,900*sp);
+  await f;scroll.style.transform='none';
+  tween(400,t=>drawer=1-out(t));sfx.drawer(false);sfx.paper();
+  await unroll(620*sp,true);quillWrite(350);wish.focus({preventScroll:true});busy='writing';
+}
+async function closeParchment(){
+  if(busy!=='writing')return;busy=true;draft=wish.value;wish.blur();quillHome(800);sfx.paper();
+  await unroll(380,false);const [dx,dy]=toScreen(71,196);tween(300,t=>drawer=out(t));sfx.drawer();
+  await fly([...base(),1],[dx,dy,24*S/scroll.offsetWidth],650,10,10);scroll.hidden=true;app.classList.remove('writing');
+  await tween(300,t=>drawer=1-out(t));idle();
+}
+async function sealWish(){
+  const text=wish.value.trim();if(busy!=='writing'||!text)return;busy=true;const sp=quick?.75:1;
+  // 1. the ink catches light, letter by letter
+  mirror.replaceChildren(...[...wish.value].map((c,i,a)=>{const b=document.createElement('b');b.textContent=c;b.style.setProperty('--d',Math.round(i/a.length*560*sp)+'ms');return b}));
+  mirror.style.transform=`translateY(${-wish.scrollTop}px)`;wish.blur();scroll.classList.add('sealing');sfx.ink();
+  const r=mirror.getBoundingClientRect();quillTo(r.right,r.bottom-10,1.5*Math.max(1,1.5/S),20,600*sp);
+  st.wishes.push(text);draft='';save();
+  await wait(1100*sp);quillHome(900*sp);
+  // 2. it rolls itself up and the wax seal lands
+  sfx.paper();await unroll(460*sp,false);const s=$('stamp');
+  await tween(200,t=>{s.style.opacity=clamp(t*3);s.style.transform=`scale(${mix(3,1,Math.floor(t*4)/4)})`});
+  sfx.stamp();await tween(220,t=>{scroll.style.transform=`translate(${Math.round(Math.sin(t*25)*4*(1-t))}px,${Math.round((1-t)*5)}px)`});await wait(160*sp);
+  // 3. and dives into the cauldron
+  const [mx,my]=toScreen(...MOUTH);app.classList.remove('writing');sfx.throwIt();
+  await fly([...base(),1],[mx,my,14*S/scroll.offsetWidth],850*sp,110,-380);scroll.hidden=true;scroll.style.transform='none';
+  await splash();marks(st.wishes.length-1);quick=true;
+  if(st.wishes.length===N)await brewReady();idle();
+}
+async function splash(){
+  sfx.splash(st.wishes.length-1);
+  for(let i=0;i<26;i++)bit(rnd(66,80),158,rnd(-26,26),rnd(-62,-24),rnd(.6,1.1),GREEN,{g:120,z:Math.random()<.4?2:1});
+  ring(73,160,26,GREEN);brew=st.wishes.length/N;
+  await tween(420,t=>{hop=Math.sin(t*Math.PI*2)*(1-t)*3;brewGlow=1-t});hop=0;
+}
+async function brewReady(){
+  say('All thirteen are in.');sfx.ready();
+  for(let i=0;i<3;i++){ring(73,160,30+i*16,i%2?GOLD:GREEN,900);burst(73,156,26,i%2?GOLD:GREEN,46,{star:i===2});await tween(520,t=>{hop=Math.abs(Math.sin(t*Math.PI))*4;brewGlow=1-t*.6})}
+  await tween(500,t=>brewGlow=.4*(1-t));hop=0;
+}
+
+/* ---------- drawing a wish ---------- */
+const nudge=()=>(sfx.bloop(),tween(320,t=>{hop=Math.sin(t*Math.PI)*3}));
+async function tapPot(){
+  if(busy||held)return;const p=phase();
+  if(p==='write'){nudge();say(`The cauldron needs all thirteen. ${N-st.wishes.length} to go. Tap the quill.`);return}
+  if(p==='burn'&&st.lastNight===tonight()){nudge();say(`Tonight's wish is already burned. ${left()}`);return}
+  busy=true;hint='';p==='last'?await reveal():await choose();
+}
+async function choose(){
+  say('The cauldron is choosing…');const n=st.wishes.length, pick=crypto.getRandomValues(new Uint32Array(1))[0]%n, end=Math.PI/2-pick*2*Math.PI/n;
+  await nudge();ring(73,160,24,GREEN);burst(73,156,24,GREEN,44);
+  orbit={n,pick,phi:0,rx:0,ry:0,cx:73,cy:158,size:.5,solo:false};
+  let was=null;                                                      // a swish each time one sweeps past the front
+  await tween(3900,t=>{const o=out(clamp(t/.28));orbit.rx=mix(2,82,o);orbit.ry=mix(1,20,o);orbit.cx=mix(73,130,o);orbit.cy=mix(158,78,o);orbit.size=mix(.5,1,o);orbit.phi=end-(1-t)**2.6*Math.PI*9;brewGlow=.5*(1-t);
+    const k=Math.floor((orbit.phi-Math.PI/2)*Math.max(3,n)/6.2832+.5);if(was!==null&&k!==was)sfx.swish((1-t)**1.6);was=k});
+  sfx.picked();const x=130,y=98;burst(x,y,30,GOLD,52,{star:true});ring(x,y,34,GOLD);
+  held={x,y,w:14,drag:false,gone:true,i:pick};orbit.solo=true;
+  tween(700,t=>{const e=t*t;orbit.cx=mix(130,73,e);orbit.cy=mix(78,160,e);orbit.rx=82*(1-e);orbit.ry=20*(1-e);orbit.size=mix(1,.4,e);orbit.phi+=.05}).then(()=>{orbit=null;burst(73,157,16,GREEN,36)});
+  await tween(620,t=>{const e=out(t);held.x=mix(x,133,e);held.y=mix(y,66,e);held.w=mix(14,28,e)});
+  held.gone=false;$('chit').hidden=false;place();$('chit').focus({preventScroll:true});say('This one goes tonight, unread. Drag it into the fire.');
+}
+const chit=$('chit'), place=()=>{chit.style.setProperty('--x',held.x);chit.style.setProperty('--y',held.y)};
+const overFire=()=>Math.abs(held.x-133)<34&&held.y>112&&held.y<186;
+let grab=null;
+chit.addEventListener('pointerdown',e=>{if(!held||held.gone)return;chit.setPointerCapture(e.pointerId);const [x,y]=toArt(e.clientX,e.clientY);grab=[held.x-x,held.y-y];held.drag=true});
+chit.addEventListener('pointermove',e=>{if(!grab)return;const [x,y]=toArt(e.clientX,e.clientY);held.x=x+grab[0];held.y=y+grab[1];place();
+  lean=clamp(1-Math.hypot(held.x-133,held.y-145)/70);if(Math.random()<.5)bit(held.x+rnd(-12,12),held.y+rnd(-8,8),0,rnd(4,14),rnd(.4,.9),GOLD)});
+const drop=()=>{if(!grab)return;grab=null;held.drag=false;if(overFire())return burn();const {x,y}=held;held.gone=true;tween(380,t=>{held.x=mix(x,133,out(t));held.y=mix(y,66,out(t));lean*=.8}).then(()=>{held.gone=false;lean=0;place()})};
+chit.addEventListener('pointerup',drop);chit.addEventListener('pointercancel',drop);
+chit.addEventListener('keydown',async e=>{if((e.key==='Enter'||e.key===' ')&&held&&!held.gone&&!grab){e.preventDefault();held.gone=true;await tween(700,t=>{held.y=mix(66,140,t*t)});burn()}});
+
+/* ---------- fire turns purple ---------- */
+async function burn(){
+  held.gone=true;chit.hidden=true;const {x,y,w,i}=held;
+  st.wishes.splice(i,1);st.burned++;st.lastNight=tonight();save();say('');
+  await tween(240,t=>{held.x=mix(x,133,t);held.y=mix(y,143,t);held.w=mix(w,26,t)});
+  sfx.burn();burning={x:133,y:143,t:0};held=null;ring(133,150,30,EMBER);
+  await tween(1900,t=>{burning.t=t;burning.y=143-t*8;lean=.5*Math.sin(t*Math.PI)});burning=null;lean=0;
+  // the fire holds its breath
+  sfx.inhale();await tween(750,t=>{const e=inOut(t);flare=mix(1,.22,e);bright=mix(1,.35,e);if(Math.random()<.6){const a=rnd(0,6.28);bit(133+Math.cos(a)*46,140+Math.sin(a)*34,-Math.cos(a)*62,-Math.sin(a)*46,.65,VIOLET)}});
+  await wait(180);marks(st.burned-1);
+  // then goes up in purple
+  sfx.purple();burst(133,146,90,VIOLET,120,{star:true});for(let k=0;k<110;k++)bit(133+rnd(-13,13),rnd(120,152),rnd(-16,16),rnd(-150,-50),rnd(.8,2.2),VIOLET,{z:Math.random()<.45?3:2,g:18});
+  ring(133,165,120,VIOLET,1300);setTimeout(()=>ring(133,165,90,VIOLET,1100),180);
+  tween(420,t=>{white=1-t});tween(2600,t=>{magic=t});
+  await tween(420,t=>{purple=t;flare=mix(.22,2.5,out(t));bright=mix(.35,1.9,out(t))});
+  await tween(1500,t=>{flare=mix(2.5,1.25,inOut(t));bright=mix(1.9,1.1,t);if(Math.random()<.7)bit(133+rnd(-10,10),110,rnd(-14,14),rnd(-90,-40),rnd(.8,1.7),VIOLET,{z:2,star:Math.random()<.2})});
+  say('It is with the universe now.');await wait(3400);
+  busy=false;const run=++glowRun;idle();
+  if(run===glowRun){sfx.calm();await settle()}                                  // about five seconds of purple, then back to the normal flame
+}
+let glowRun=0;
+const settle=()=>{const p=purple,m=magic,f=flare,b=bright;return tween(2600,t=>{purple=p*(1-t);magic=m*(1-t);flare=mix(f,1,t);bright=mix(b,1,t)})};
+
+/* ---------- the last wish ---------- */
+async function reveal(){
+  say('');await nudge();ring(73,160,34,GOLD);burst(73,156,40,GOLD,54,{star:true});app.classList.add('writing');
+  showScroll(true);const [mx,my]=toScreen(...MOUTH);await fly([mx,my,14*S/scroll.offsetWidth],[...base(),1],1300,80,360);scroll.style.transform='none';
+  sfx.mine();sfx.paper();await unroll(800,true);busy='reading';$('seal').focus({preventScroll:true});
+}
+async function keep(){
+  if(busy!=='reading')return;busy=true;const first=!st.kept;st.kept=true;save();sfx.paper();await unroll(420,false);const [mx,my]=toScreen(...MOUTH);app.classList.remove('writing');
+  await fly([...base(),1],[mx,my,14*S/scroll.offsetWidth],800,90,-300);scroll.hidden=true;scroll.style.transform='none';
+  if(first)for(let i=0;i<4;i++){burst(rnd(60,200),rnd(0,90),46,i%2?GOLD:VIOLET,64,{star:true,g:14});await wait(260)}
+  idle();
+}
+
+/* ---------- hands ---------- */
+$('takeQuill').onclick=openParchment;$('pot').onclick=tapPot;$('back').onclick=closeParchment;
+scroll.addEventListener('submit',e=>{e.preventDefault();busy==='reading'?keep():sealWish()});
+wish.addEventListener('input',()=>{wish.value=wish.value.replace(/\n/g,' ');draft=wish.value;$('seal').disabled=!draft.trim();fit();sfx.scratch();quillWrite(110)});
+wish.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();sealWish()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&busy==='writing')closeParchment()});
+for(const t of['focus','click','keyup','scroll'])wish.addEventListener(t,()=>{if(busy==='writing')quillWrite(110)});
+const vv=window.visualViewport;vv?.addEventListener('scroll',()=>{scroll.style.marginTop=vv.offsetTop+'px';if(busy==='writing')quillWrite(0)});
+addEventListener('resize',layout);
+const showSound=()=>{$('sound').classList.toggle('off',!sfx.on);$('sound').setAttribute('aria-pressed',sfx.on)};
+const showTune=()=>{$('tune').textContent='Music: '+(sfx.tuneOn?'on':'off')};showTune();$('tune').onclick=()=>{sfx.toggleTune();showTune()};
+$('sound').onclick=()=>{sfx.toggle();showSound()};showSound();
+
+const menu=$('menu');let sure=false;
+const free=()=>!busy&&!held;
+$('more').onclick=()=>{sure=false;$('reset').textContent='Start over';$('reset').disabled=!free();menu.showModal()};
+menu.addEventListener('click',e=>{if(e.target===menu)menu.close()});$('shut').onclick=()=>menu.close();
+$('reset').onclick=()=>{if(!sure){sure=true;$('reset').textContent='Tap again to erase every wish';return}menu.close();st=fresh();draft='';quick=false;save();glowRun++;settle();marks();idle()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&free())idle()});   // a new night may have come
+
+navigator.storage?.persist?.().catch?.(()=>{});                   // ask the browser to hold on to the wishes
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+layout();marks();ready.then(()=>{busy=false;layout();idle();requestAnimationFrame(t=>{last=drawn=t;tick(t)})});
+}
+</script></body></html>
